@@ -52,6 +52,12 @@ plans/                 # design and implementation plans
 
 Each module under `terraform/modules/` has a `README.md` with usage examples for consumer repos. Live wiring samples are in [deps-examples](https://github.com/agent-0028/deps-examples).
 
+## Provider versions
+
+Every module that uses the AWS provider declares the range of major versions it supports in a `required_providers` block in its `main.tf`, such as `version = "~> 6.0"`. A module that needs a newer minimum says so, such as `~> 6.53` in `bedrock_inference`.
+
+Modules never pin an exact version. An exact pin in a module forces that version on every root that calls it. The exact version belongs to each root in the consumer repos, in its `versions.tf`, with its `.terraform.lock.hcl` committed. This repo keeps ignoring lock files, because it has no roots.
+
 ## env-suffix convention
 
 The `config` module defines environment naming:
