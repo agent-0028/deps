@@ -45,6 +45,7 @@ terraform/modules/
   dns_record/          # Route53 record — see README.md
   dns_alias/           # Route53 alias record — see README.md
   bedrock_inference/   # Bedrock IAM, API key, inference profile — see README.md
+  registered_domain/   # Route53 Domains registrar settings and nameservers — see README.md
 github_actions/
   install-tofu-client/   # reusable composite action
 plans/                 # design and implementation plans
