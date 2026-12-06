@@ -1,22 +1,27 @@
 locals {
-  name_parts = split(".", var.name)
-
-  env_qualified_name = (
-    var.env-suffix != "" && length(local.name_parts) > 1
-    ? "${local.name_parts[0]}${var.env-suffix}.${join(".", slice(local.name_parts, 1, length(local.name_parts)))}"
-    : var.name
-  )
+  fqdn = var.name == "" ? var.zone.name : "${var.name}.${var.zone.name}"
 }
 
 resource "aws_route53_record" "record" {
-  allow_overwrite = null
-  health_check_id = null
-  name            = local.env_qualified_name
-  type            = "A"
-  zone_id         = var.zone_id
+  zone_id = var.zone.id
+  name    = local.fqdn
+  type    = "A"
+
   alias {
-    evaluate_target_health = var.evaluate_target_health
-    name                   = var.value
-    zone_id                = var.alias_zone_id
+    name                   = var.alias.name
+    zone_id                = var.alias.zone_id
+    evaluate_target_health = var.alias.evaluate_target_health
   }
+
+  lifecycle {
+    precondition {
+      condition     = !endswith(var.name, ".") && !endswith(var.name, var.zone.name)
+      error_message = "dns_alias names are relative to the zone: use \"www\", not \"www.example.com\", and \"\" for the apex."
+    }
+  }
+}
+
+output "fqdn" {
+  description = "The record's fully qualified name, usable as another alias's target."
+  value       = local.fqdn
 }
