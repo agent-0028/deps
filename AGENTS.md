@@ -59,20 +59,25 @@ Every module that uses the AWS provider declares the range of major versions it 
 
 Modules never pin an exact version. An exact pin in a module forces that version on every root that calls it. The exact version belongs to each root in the consumer repos, in its `versions.tf`, with its `.terraform.lock.hcl` committed. This repo keeps ignoring lock files, because it has no roots.
 
-## env-suffix convention
+## Environment naming
 
 The `config` module defines environment naming:
 
-- **prod:** `env-suffix = ""`
-- **nonprod:** `env-suffix = "-{env}"` (e.g. `-nonprod`)
+- **prod:** `env-suffix = ""`, `is-prod = true`
+- **nonprod:** `env-suffix = "-{env}"` (e.g. `-nonprod`), `is-prod = false`
 
-Modules that create AWS-visible names should apply `env-suffix` internally so callers pass base names only — see the `bucket` module for the reference pattern.
+Modules that create AWS-visible names apply the environment internally, so callers pass base names only:
+
+- **Buckets** append `env-suffix` to the name: `my-app-data-nonprod`. See the `bucket` module.
+- **Hosted zones** become a subdomain outside prod: `nonprod.example.com`. `hosted_zone` takes `env` and `is-prod`.
+- **Records** take names relative to their zone and have no environment handling of their own. The zone carries the environment. See `dns_record` and `dns_alias`.
 
 Callers wire values from config:
 
 ```hcl
 env-suffix = module.config.env-suffix
 env        = module.config.env
+is-prod    = module.config.is-prod
 repo       = module.config.repo
 ```
 
