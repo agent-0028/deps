@@ -7,35 +7,24 @@ terraform {
   }
 }
 
-variable "env" {
-  type = string
-}
-
-variable "env-suffix" {
-  type = string
+variable "zone" {
+  type = object({
+    id   = string
+    name = string
+  })
+  description = "The zone to create the record in, usually hosted_zone's zone output."
 }
 
 variable "name" {
-  type    = string
-  default = "example.com"
+  type        = string
+  description = "The record name relative to the zone, such as www. Use an empty string for the zone apex."
 }
 
-variable "zone_id" {
-  type    = string
-  default = ""
-}
-
-variable "alias_zone_id" {
-  type    = string
-  default = ""
-}
-
-variable "value" {
-  type    = string
-  default = ""
-}
-
-variable "evaluate_target_health" {
-  type    = bool
-  default = false
+variable "alias" {
+  type = object({
+    name                   = string
+    zone_id                = string
+    evaluate_target_health = optional(bool, false)
+  })
+  description = "The alias target: its DNS name and hosted zone ID, such as an S3 website endpoint or another record's fqdn."
 }
