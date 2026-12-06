@@ -1,5 +1,8 @@
 # Plan-only tests with a mocked AWS provider: no credentials or network needed.
 
+# The mocked provider replaces the real AWS provider for every run in this file.
+# mock_data sets what data sources return. The module's precondition reads
+# data.aws_region.current, so every run sees us-east-1 unless it overrides it.
 mock_provider "aws" {
   mock_data "aws_region" {
     defaults = {
@@ -8,6 +11,9 @@ mock_provider "aws" {
   }
 }
 
+# File-level variables apply to every run. A run's own variables block
+# overrides only the ones it names. The nameservers are deliberately out of
+# order, and two have trailing dots, so the trimming and sorting get tested.
 variables {
   domain_name = "example.band"
   name_servers = [
@@ -24,6 +30,8 @@ variables {
 run "strips_trailing_dots_and_sorts_name_servers" {
   command = plan
 
+  # A bracketed literal is a tuple, and a tuple never equals a list(string),
+  # even with the same elements, so both sides of these comparisons are lists.
   assert {
     condition = output.name_servers == tolist([
       "ns-1229.awsdns-25.org",
@@ -111,6 +119,11 @@ run "passes_through_domain_and_auto_renew" {
   }
 }
 
+# override_data replaces the mocked region for this run only, so the
+# precondition sees us-west-2. expect_failures makes the run pass only if the
+# resource fails, which here means the precondition caught the wrong region.
+# If the precondition were removed, the plan would succeed and this run would
+# fail.
 run "fails_outside_us_east_1" {
   command = plan
 
