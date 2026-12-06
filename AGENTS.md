@@ -48,7 +48,6 @@ terraform/modules/
   registered_domain/   # Route53 Domains registrar settings and nameservers — see README.md
 github_actions/
   install-tofu-client/   # reusable composite action
-plans/                 # design and implementation plans
 ```
 
 Each module under `terraform/modules/` has a `README.md` with usage examples for consumer repos. Live wiring samples are in [deps-examples](https://github.com/agent-0028/deps-examples).
