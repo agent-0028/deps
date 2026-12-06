@@ -7,35 +7,31 @@ terraform {
   }
 }
 
-variable "env" {
-  type = string
-}
-
-variable "env-suffix" {
-  type = string
+variable "zone" {
+  type = object({
+    id   = string
+    name = string
+  })
+  description = "The zone to create the record in, usually hosted_zone's zone output."
 }
 
 variable "name" {
-  type    = string
-  default = "example.com"
+  type        = string
+  description = "The record name relative to the zone, such as www. Use an empty string for the zone apex."
 }
 
 variable "type" {
-  type    = string
-  default = ""
+  type        = string
+  description = "The record type, such as A, CNAME, TXT, or NS."
 }
 
 variable "records" {
-  type    = list(any)
-  default = []
-}
-
-variable "zone_id" {
-  type    = string
-  default = ""
+  type        = list(string)
+  description = "The record values."
 }
 
 variable "ttl" {
-  type    = number
-  default = 172800
+  type        = number
+  default     = 300
+  description = "The record's TTL in seconds."
 }
