@@ -1,8 +1,8 @@
 # hosted_zone
 
-Terraform module (library code in **deps**) that creates a Route53 hosted zone with environment-qualified naming.
+Terraform module (library code in **deps**) that creates a Route53 hosted zone, named per environment.
 
-Consumer examples: [deps-examples](https://github.com/agent-0028/deps-examples) (`terraform/modules/stack/hosted-zone.tf`).
+Pairs with `dns_record` and `dns_alias`, which take this module's `zone` output. Working examples live in [deps-examples](https://github.com/agent-0028/deps-examples) (`terraform/modules/stack/hosted-zone.tf`).
 
 This directory has **no backend and no remote state**. Do not run `tofu apply` here.
 
@@ -12,54 +12,61 @@ This directory has **no backend and no remote state**. Do not run `tofu apply` h
 module "example_hosted_zone" {
   source = "git::https://github.com/agent-0028/deps.git//terraform/modules/hosted_zone?ref=main"
 
-  name       = "myapp.example.com"
-  env-suffix = module.config.env-suffix
-  env        = module.config.env
-  repo       = module.config.repo
+  name    = "example.com"
+  env     = module.config.env
+  is-prod = module.config.is-prod
+  repo    = module.config.repo
 }
 ```
 
-## Naming (`env-suffix` in the zone FQDN)
+## Naming
 
-When `env-suffix` is non-empty and `name` has more than one DNS label, the **first label** gets the suffix:
+Prod uses `name` as is. Every other environment gets a subdomain of it:
 
-| `name` | `env-suffix` | Zone created |
-|--------|--------------|--------------|
-| `myapp.example.com` | `-nonprod` | `myapp-nonprod.example.com` |
-| `myapp.example.com` | `""` (prod) | `myapp.example.com` |
+| `name` | `is-prod` | `env` | Zone created |
+|--------|-----------|-------|--------------|
+| `example.com` | `true` | `prod` | `example.com` |
+| `example.com` | `false` | `nonprod` | `nonprod.example.com` |
 
-Pass the logical base zone name from config; the module applies suffixing. Delegate the resulting zone from the parent domain (NS records) outside this module.
+Records in the zone take names relative to it, so the same record code works in every environment. See `dns_record`.
 
-## Outputs
+For the nonprod zone to resolve publicly, the prod zone needs an NS record delegating the `nonprod` label to it. Because a new zone gets new nameservers each time, an ephemeral nonprod environment should be created with a reusable delegation set (`delegation_set_id`), so its nameservers never change and the delegation never needs updating.
 
-| Output | Description |
-|--------|-------------|
-| `id` | Route53 zone ID (for `dns_record` / `dns_alias`) |
-| `qualified_name` | Actual zone FQDN after suffixing |
-| `dns_records` | NS records (with trailing dots) |
-| `soa_dns_records` | SOA record string for import/plan stability |
+## Apex NS and SOA records
 
-Downstream records should use `qualified_name` when building FQDNs (e.g. S3 website bucket names).
+Route 53 creates the apex NS and SOA records with every zone. This module leaves them alone; don't manage them with `dns_record`.
 
 ## Inputs
 
 | Variable | Required | Default | Purpose |
 |----------|----------|---------|---------|
-| `name` | no | `example.com` | Base zone name |
-| `env-suffix` | yes | — | From `config` module |
-| `env` | yes | — | Tag `Environment` |
-| `repo` | yes | — | Tag `Repo` |
+| `name` | yes | — | Base zone name |
+| `env` | yes | — | `Environment` tag, and the subdomain label outside prod |
+| `is-prod` | yes | — | From `config`'s `is-prod` |
+| `repo` | yes | — | `Repo` tag |
+| `delegation_set_id` | no | `null` | Reusable delegation set. Set only at creation: changing it replaces the zone |
+| `comment` | no | `Managed by Terraform` | Zone comment |
+
+## Outputs
+
+| Output | Description |
+|--------|-------------|
+| `zone` | `{ id, name }` of the zone, for `dns_record` and `dns_alias` |
+| `name_servers` | The zone's nameservers, without trailing dots |
+
+`name_servers` feeds `registered_domain`, or an NS record delegating this zone from its parent. NS record values need trailing dots, so add them there with `formatlist("%s.", ...)`.
 
 ## Validation (this repo)
 
 ```bash
 tofu init -backend=false
 tofu validate
+tofu test
 tofu fmt
 ```
 
+The tests use a mocked AWS provider, so they need no credentials or network.
+
 ## Integration testing (consumer repos)
 
-Plan/apply in a consumer repo. Confirm NS delegation and that `dns_record` / `dns_alias` modules target `module.*.id`.
-
-See also `plans/DNS-ENV-SUFFIX-PLAN.md` at the deps repo root for design notes on DNS suffix behavior.
+Plan in a consumer repo. Check the zone name per environment, and that `dig NS <zone>` returns `name_servers` once it's delegated.

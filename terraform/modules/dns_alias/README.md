@@ -1,8 +1,8 @@
 # dns_alias
 
-Terraform module (library code in **deps**) that creates a Route53 **A alias** record (e.g. to S3 website, CloudFront, ELB).
+Terraform module (library code in **deps**) that creates a Route53 **A alias** record, for targets such as an S3 website, CloudFront, a load balancer, or another record.
 
-Pairs with `hosted_zone`. The alias **target** (`value`, `alias_zone_id`) is caller-supplied — this module only creates the Route53 alias record. S3 website buckets and policies are typically defined in the consumer stack; see [deps-examples](https://github.com/agent-0028/deps-examples) (`terraform/modules/stack/dns-alias.tf`).
+Pairs with `hosted_zone`. The alias target is supplied by the caller; this module only creates the record. S3 website buckets and policies typically live in the consumer stack; see [deps-examples](https://github.com/agent-0028/deps-examples) (`terraform/modules/stack/dns-alias.tf`).
 
 This directory has **no backend and no remote state**. Do not run `tofu apply` here.
 
@@ -12,50 +12,67 @@ This directory has **no backend and no remote state**. Do not run `tofu apply` h
 module "example_dns_alias" {
   source = "git::https://github.com/agent-0028/deps.git//terraform/modules/dns_alias?ref=main"
 
-  name                   = "www"
-  zone_id                = module.example_hosted_zone.id
-  value                  = aws_s3_bucket_website_configuration.example.website_endpoint
-  alias_zone_id          = "Z3BJ6K6RIION7M" # S3 website hosted zone ID for the bucket region
-  evaluate_target_health = false
-  env-suffix             = module.config.env-suffix
-  env                    = module.config.env
+  zone = module.example_hosted_zone.zone
+  name = "www"
+  alias = {
+    name    = aws_s3_bucket_website_configuration.example.website_endpoint
+    zone_id = "Z3BJ6K6RIION7M" # S3 website hosted zone ID for us-west-2
+  }
 }
 ```
 
-S3 static website aliases require the bucket name to match the record FQDN. Build the bucket name from `module.example_hosted_zone.qualified_name` in the consumer stack.
+An S3 website alias needs the bucket name to match the record's full name. Build the bucket name from the zone name, such as `"www.${module.example_hosted_zone.zone.name}"`, not from this module's `fqdn` output, which would make the bucket depend on the record that depends on the bucket.
 
-## Record naming (`env-suffix`)
+To point the zone apex at another record, use that record's `fqdn` output:
 
-Same first-label suffix rule as `dns_record` and `hosted_zone`. Relative names like `www` are unchanged when they are a single label; the zone’s `qualified_name` carries environment separation.
+```hcl
+module "apex_alias" {
+  source = "git::https://github.com/agent-0028/deps.git//terraform/modules/dns_alias?ref=main"
+
+  zone = module.example_hosted_zone.zone
+  name = ""
+  alias = {
+    name    = module.example_dns_alias.fqdn
+    zone_id = module.example_hosted_zone.zone.id
+  }
+}
+```
+
+## Naming
+
+The same as `dns_record`: `name` is relative to the zone, `""` is the apex, and a fully qualified name fails a precondition.
 
 ## Inputs
 
 | Variable | Required | Default | Purpose |
 |----------|----------|---------|---------|
-| `zone_id` | yes | `""` | Hosted zone ID |
-| `name` | no | `example.com` | Alias record name |
-| `value` | no | `""` | Alias target DNS name (e.g. S3 website endpoint) |
-| `alias_zone_id` | no | `""` | Hosted zone ID of the target service |
-| `evaluate_target_health` | no | `false` | Route53 alias health evaluation |
-| `env-suffix` | yes | — | From `config` module |
-| `env` | yes | — | Required by module signature |
+| `zone` | yes | — | `{ id, name }`, usually `hosted_zone`'s `zone` output |
+| `name` | yes | — | Name relative to the zone, `""` for the apex |
+| `alias.name` | yes | — | The target's DNS name |
+| `alias.zone_id` | yes | — | The target's hosted zone ID |
+| `alias.evaluate_target_health` | no | `false` | Route53 alias health evaluation |
 
-Record type is always **A** (alias).
+The record type is always **A**.
 
 ## Outputs
 
-This module defines no outputs.
+| Output | Description |
+|--------|-------------|
+| `fqdn` | The record's fully qualified name, usable as another alias's target |
 
 ## Validation (this repo)
 
 ```bash
 tofu init -backend=false
 tofu validate
+tofu test
 tofu fmt
 ```
 
+The tests use a mocked AWS provider, so they need no credentials or network.
+
 ## Integration testing (consumer repos)
 
-Plan/apply in a consumer repo. Confirm the alias resolves and the target endpoint serves content.
+Plan in a consumer repo. Confirm the alias resolves and the target serves content.
 
-Common S3 website `alias_zone_id` values are region-specific; see [AWS documentation](https://docs.aws.amazon.com/general/latest/gr/s3.html#s3_website_region_endpoints).
+S3 website hosted zone IDs differ by region; see the [AWS documentation](https://docs.aws.amazon.com/general/latest/gr/s3.html#s3_website_region_endpoints).
