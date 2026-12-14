@@ -14,7 +14,7 @@ Many examples online will use the official Terraform command line client, `terra
 
 This repo holds **library code**, not a deployable root stack. There is no backend, no remote state, and no environment to apply against here.
 
-Do not run `tofu plan`, `tofu apply`, or `tofu destroy` in this repository.
+Do not run `tofu plan`, `tofu apply`, or `tofu destroy` in this repository. `tofu test` is the exception: its runs plan against mocked providers, with no credentials or state.
 
 Integration testing happens in consumer repos after changes are pushed to GitHub and pinned by branch or tag.
 
@@ -22,15 +22,18 @@ Integration testing happens in consumer repos after changes are pushed to GitHub
 
 Run `tofu fmt -recursive terraform/` before committing.
 
-Smoke-test changed modules locally with validate only:
+Check changed modules locally:
 
 ```bash
 cd terraform/modules/<module_name>
 tofu init -backend=false
 tofu validate
+tofu test
 ```
 
-Pause and allow the user to review and commit when validate passes and the diff looks correct.
+Every change adds or extends `tofu test` coverage for what it touches, in the module's `tests/` folder, with `mock_provider "aws"` so tests need no credentials or network. Comment anything non-obvious in a test: mocked values, `command = apply` under a mock, `override_data`, `expect_failures`, and `tolist()` around expected lists. `tofu init` in a module folder writes a `.terraform.lock.hcl`, which `.gitignore` keeps out of commits.
+
+Pause and allow the user to review and commit when validate and the tests pass and the diff looks correct.
 
 Prefer focused commits — one logical change per module when practical.
 
