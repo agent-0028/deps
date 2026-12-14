@@ -83,14 +83,33 @@ is-prod    = module.config.is-prod
 repo       = module.config.repo
 ```
 
-## Testing workflow
+## Development workflows
 
-1. Change modules in this repo; run `tofu fmt` and `tofu validate` on affected modules.
-2. Push to GitHub.
-3. In a consumer repo (e.g. deps-examples), pin module sources to the branch: `?ref=<branch>`.
-4. Run `tofu init -upgrade` and `tofu plan` there to integration-test.
+`main` is branch-protected: every change, docs included, goes on a branch and merges by pull request. One person runs every build, and consumers only apply from their own `main` through their pipelines.
 
-Revert temporary branch pins in consumer repos before merging to `main`.
+### Changing an existing module
+
+1. Change the module on a branch, with `tofu test` coverage for what changes. Update its README.
+2. **A non-breaking change** merges by pull request once the tests pass. Consumers using `?ref=main` pick it up on their next plan.
+3. **A breaking change** gets a smoke test before merging:
+   1. In a consumer repo, usually deps-examples, make a throwaway branch that points every `deps` source at this branch with `?ref=<branch>`, and update it to the new API.
+   2. Refresh the consumer's module downloads with `tofu get -update` in each root. Run it in your own terminal: an agent's sandbox can't replace existing module downloads.
+   3. Plan locally in the consumer, in the workspace its pipeline uses, and read what the change does to real state.
+4. Merge the pull request. A breaking change breaks every consumer on `?ref=main` at its next plan, until it's updated.
+5. Update each consumer on a branch, check it with its Check workflows, and merge.
+
+### Building a new module
+
+A new module starts in a consumer that can plan against real AWS, because this repo can't:
+
+1. On a throwaway deps-examples branch, build it as a local module at `terraform/modules/<name>/`, with `source = "../<name>"`.
+2. Plan locally until the plan looks right. Never apply the branch, locally or through a Deploy workflow: a spike may plan against real resources that another repo manages.
+3. Bring the module here on a branch, with tests and a README, and merge by pull request.
+4. Delete the throwaway branch, and add a standard example to deps-examples that uses the published module.
+
+### Examples that can't run for real
+
+Some modules can't be applied in deps-examples, such as `registered_domain`, which takes over a registered domain that belongs to one owner. Their examples are switched off with `count` on a dry-run variable, so every plan still checks the call's arguments without creating anything. With no instances, a plan may not check value types, so the module's `tofu test` suite is the main check on them. deps-examples' `AGENTS.md` has the local check with dry run off.
 
 ## What not to do here
 
