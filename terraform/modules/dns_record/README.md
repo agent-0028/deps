@@ -32,7 +32,7 @@ module "example_dns_record" {
 
 A name that ends in the zone name or in a dot, such as `www.example.com`, fails a precondition. Pass `www`.
 
-Don't use this module for the zone's apex NS or SOA records: Route 53 creates those. An NS record delegating a subdomain to another zone is fine.
+Don't use this module for the zone's apex NS or SOA records: Route 53 creates those. An NS record delegating a subdomain to another zone is fine, but if the child zone is in Route 53, it must exist first: Route 53 rejects a delegation to its nameservers before they host a zone for that name (`NS_DELEGATION_AUTHORITY_CHECK`). Create the record alongside the child zone, reading the zone's `name_servers`, so it's created after the zone and destroyed before it.
 
 ## Inputs
 
